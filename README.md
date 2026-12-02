@@ -27,6 +27,15 @@ python -m http.server 8000
 
 Open `http://localhost:8000`. The camera works on `localhost` and on any HTTPS site, so it works on GitHub Pages. It will not work if you open `index.html` straight from disk.
 
+## Taking the photo on another device
+
+Press "Use another device" on the page. A QR code appears; scanning it opens the same site on the phone in camera mode. The phone takes the photo, sends it to the computer page, and the computer runs the selected model. The phone also shows the result.
+
+- The photo travels directly between the two devices (WebRTC). Only the connection setup goes through PeerJS's free public server, which sees connection IDs but not the photo.
+- Both devices need internet. On some strict networks (some school or office Wi-Fi, some mobile carriers) a direct connection is blocked; if the phone says it could not connect, try both devices on the same Wi-Fi or use a phone hotspot.
+- The computer page must stay open while the phone sends.
+- The page loads PeerJS and a QR library from the jsDelivr CDN, like onnxruntime-web.
+
 ## Notes
 
 - Input is 160 x 160, ImageNet mean and std, the whole image squashed to a square, the same as v3 training. The browser resizes with canvas smoothing, which differs slightly from the Pillow resize used in training, so a probability can move by a point or two compared with the notebook.

@@ -41,3 +41,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .meta{color:var(--mute);font-size:13px;margin-top:14px}
 footer{color:var(--mute);font-size:13px;padding-bottom:30px}
 [hidden]{display:none!important}
+
+.qrpanel{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:14px;padding:14px;border:1px dashed var(--line);border-radius:10px}
+.qrpanel canvas{background:#fff;padding:8px;border-radius:8px;width:200px;height:200px}
+.qrpanel p{margin:.3rem 0}
+.qrpanel a{word-break:break-all}
+.pres{font-size:22px;font-weight:700;color:var(--accent);margin:14px 0 0}

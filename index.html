@@ -33,8 +33,17 @@
       <button id="btnFlip" hidden>Switch camera</button>
       <button id="btnRetake" hidden>Retake</button>
       <label class="btn" id="uploadLabel">Upload a photo<input id="file" type="file" accept="image/*" hidden></label>
+      <button id="btnPhone">Use another device</button>
     </div>
     <p id="camStatus" class="status" aria-live="polite"></p>
+    <div id="qrPanel" class="qrpanel" hidden>
+      <canvas id="qr" width="220" height="220"></canvas>
+      <div>
+        <p><b>Scan with your phone</b> and take the photo there. It is sent to this page and classified here.</p>
+        <p id="qrStatus" class="status"></p>
+        <p class="meta">Or open: <a id="qrLink" target="_blank" rel="noopener"></a></p>
+      </div>
+    </div>
   </section>
 
   <section id="step3" hidden>
@@ -55,9 +64,28 @@
   </section>
 </main>
 
-<footer>Runs entirely in your browser. Photos are not uploaded anywhere.</footer>
+<section id="phone" hidden>
+  <h2>Phone camera</h2>
+  <p id="pStatus" class="status"></p>
+  <div class="stage">
+    <video id="pVideo" playsinline muted hidden></video>
+    <canvas id="pShot" hidden></canvas>
+    <div id="pPlaceholder" class="placeholder">Connecting…</div>
+  </div>
+  <div class="actions">
+    <button id="pCapture" class="primary" hidden>Capture and send</button>
+    <button id="pFlip" hidden>Switch camera</button>
+    <button id="pAgain" hidden>Take another</button>
+    <label class="btn">Open camera app<input id="pFile" type="file" accept="image/*" capture="environment" hidden></label>
+  </div>
+  <p id="pResult" class="pres"></p>
+</section>
+
+<footer>Classification runs in your browser. Photos are never stored on a server. A photo from another device goes directly to this page (peer to peer).</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@ Run this once on a computer that has torch, torchvision and timm installed:
     pip install torch torchvision timm onnx onnxruntime
     python convert_to_onnx.py --pth-dir path/to/modelDataset
 
-It looks for files named like  <prefix>_s22_EcoSort_<acc>.pth  (the notebook's naming) and writes
+It looks for files named like  <prefix>_s42_EcoSort_<acc>.pth  (the notebook's naming) and writes
 models/<prefix>.onnx. Models whose .pth is missing are skipped; the website greys them out.
 """
 import argparse
@@ -63,7 +63,7 @@ def find_pth(folder: Path, prefix: str, seed: int):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pth-dir", default="modelDataset", help="folder with the .pth files (searched recursively)")
-    ap.add_argument("--seed", type=int, default=22)
+    ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default="models")
     ap.add_argument("--opset", type=int, default=13)
     a = ap.parse_args()

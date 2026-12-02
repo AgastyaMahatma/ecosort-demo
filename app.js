@@ -219,7 +219,108 @@ function render(p, ms) {
   $('classBars').innerHTML = ranked.map((c, i) => rowHTML(c.id, c.en, c.p, i === 0)).join('');
   $('meta').textContent = `${current.name} · v3 seed 42 · ${IMG_SIZE}×${IMG_SIZE} input · ${ms.toFixed(0)} ms in this browser`;
   $('step3').hidden = false;
+  if (hostConn && hostConn.open) hostConn.send({ result: `${gr[0].name} · ${(gr[0].p * 100).toFixed(1)}%  (closest: ${ranked[0].id})` });
   $('step3').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ---------- another device (QR code + peer-to-peer) ----------
+// The computer page opens a PeerJS peer and shows its link as a QR code. The phone opens that link
+// (?remote=<id>), takes the photo and sends the JPEG over a WebRTC data channel. Only the connection
+// setup goes through PeerJS's public server; the photo itself goes directly between the two devices.
+let hostPeer = null, hostConn = null;
+const base = () => location.href.split('#')[0].split('?')[0];
+
+function qrStatus(t, err) { const s = $('qrStatus'); s.textContent = t; s.classList.toggle('err', !!err); }
+
+function drawQr(text) {
+  const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+  const n = qr.getModuleCount(), c = $('qr'), ctx = c.getContext('2d'), px = Math.floor(c.width / (n + 2));
+  const off = Math.floor((c.width - px * n) / 2);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) ctx.fillRect(off + k * px, off + r * px, px, px);
+}
+
+function openPhonePanel() {
+  $('qrPanel').hidden = false;
+  if (hostPeer) return;
+  if (typeof Peer === 'undefined' || typeof qrcode === 'undefined') { qrStatus('Could not load the QR and connection libraries (are you offline?).', true); return; }
+  qrStatus('Creating the link…');
+  hostPeer = new Peer();
+  hostPeer.on('open', (id) => {
+    const url = `${base()}?remote=${id}`;
+    drawQr(url); $('qrLink').href = url; $('qrLink').textContent = url;
+    qrStatus('Waiting for the phone…');
+  });
+  hostPeer.on('connection', (c) => {
+    hostConn = c;
+    c.on('open', () => qrStatus('Phone connected. Take the photo on the phone.'));
+    c.on('data', onRemotePhoto);
+    c.on('close', () => qrStatus('Phone disconnected. Scan the code again to reconnect.'));
+  });
+  hostPeer.on('error', (e) => { qrStatus(`Connection problem (${e.type}). Reload this page and try again.`, true); hostPeer = null; });
+}
+
+async function onRemotePhoto(data) {
+  if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) return;
+  try {
+    const bmp = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
+    stopCamera(); showPhoto(bmp, bmp.width, bmp.height);
+    $('btnCapture').hidden = true; $('btnFlip').hidden = true; $('btnCamera').hidden = true; $('btnRetake').hidden = false;
+    qrStatus('Photo received from the phone.');
+    if (current) predict(); else setCamStatus('Photo received. Choose a model to classify it.');
+  } catch { qrStatus('The photo from the phone could not be read.', true); }
+}
+
+// ----- phone side -----
+function startPhoneMode(id) {
+  ['step1', 'step2', 'step3'].forEach((s) => { $(s).hidden = true; });
+  $('phone').hidden = false;
+  const st = (t, err) => { const s = $('pStatus'); s.textContent = t; s.classList.toggle('err', !!err); };
+  if (typeof Peer === 'undefined') { st('Could not load the connection library (are you offline?).', true); return; }
+  let conn = null, pstream = null;
+
+  const stopP = () => { if (pstream) { pstream.getTracks().forEach((t) => t.stop()); pstream = null; } $('pVideo').hidden = true; };
+  async function startP() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st('Live camera is not available here. Use "Open camera app".'); return; }
+    stopP();
+    try { pstream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 } }, audio: false }); }
+    catch { st('Camera permission denied. Use "Open camera app" instead.', true); return; }
+    const v = $('pVideo'); v.srcObject = pstream; await v.play();
+    v.hidden = false; $('pShot').hidden = true; $('pPlaceholder').hidden = true;
+    $('pCapture').hidden = false; $('pFlip').hidden = false; $('pAgain').hidden = true;
+    st('Connected. Point the camera at the item and press Capture.');
+  }
+  async function send(src, w, h) {
+    const k = Math.min(1, 1280 / Math.max(w, h)), W = Math.round(w * k), H = Math.round(h * k);
+    const c = $('pShot'); c.width = W; c.height = H; c.getContext('2d').drawImage(src, 0, 0, W, H);
+    c.hidden = false; $('pPlaceholder').hidden = true; stopP();
+    $('pCapture').hidden = true; $('pFlip').hidden = true; $('pAgain').hidden = false;
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+    if (!conn || !conn.open) { st('Not connected to the computer page.', true); return; }
+    $('pResult').textContent = '';
+    conn.send(await blob.arrayBuffer());
+    st('Sent. The result appears on the computer and below.');
+  }
+
+  st('Connecting to the computer page…');
+  const peer = new Peer();
+  peer.on('open', () => {
+    conn = peer.connect(id, { reliable: true });
+    conn.on('open', startP);
+    conn.on('data', (d) => { if (d && d.result) $('pResult').textContent = d.result; });
+    conn.on('close', () => st('The computer page was closed.', true));
+  });
+  peer.on('error', (e) => st(`Could not connect (${e.type}). Keep the computer page open, then scan the code again.`, true));
+
+  $('pCapture').addEventListener('click', () => { const v = $('pVideo'); if (v.videoWidth) send(v, v.videoWidth, v.videoHeight); });
+  $('pFlip').addEventListener('click', () => { facing = facing === 'environment' ? 'user' : 'environment'; startP(); });
+  $('pAgain').addEventListener('click', () => { $('pResult').textContent = ''; startP(); });
+  $('pFile').addEventListener('change', async (ev) => {
+    const f = ev.target.files[0]; ev.target.value = '';
+    if (!f) return;
+    try { const b = await createImageBitmap(f, { imageOrientation: 'from-image' }); await send(b, b.width, b.height); }
+    catch { st('That file could not be read as an image.', true); }
+  });
 }
 
 // ---------- wiring ----------
@@ -228,4 +329,6 @@ $('btnCapture').addEventListener('click', capture);
 $('btnRetake').addEventListener('click', retake);
 $('btnFlip').addEventListener('click', () => { facing = facing === 'environment' ? 'user' : 'environment'; startCamera(); });
 $('file').addEventListener('change', onFile);
-buildPicker();
+$('btnPhone').addEventListener('click', openPhonePanel);
+const REMOTE = new URLSearchParams(location.search).get('remote');
+if (REMOTE) startPhoneMode(REMOTE); else buildPicker();
